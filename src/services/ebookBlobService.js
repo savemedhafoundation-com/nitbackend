@@ -4,6 +4,7 @@ const { EbookError, getEbookConfig } = require('../config/ebookConfig');
 
 const PATH_PATTERN = /^ebooks\/[a-f0-9]{24}\/(pdf|cover)\/[a-f0-9-]{36}\.(pdf|jpg|png|webp)$/;
 const PDF_TAIL_BYTES = 65536;
+const INVALID_PDF_MESSAGE = 'The uploaded file is not a valid PDF.';
 const STORAGE_TIMEOUT_MS = 20000;
 let signingContext;
 let signingPromise;
@@ -108,7 +109,7 @@ async function readBoundedRange(url, start, end, totalSize) {
 }
 
 async function validatePdf(url, size) {
-  const invalid = () => new EbookError(400, 'The uploaded file is not a valid PDF.', 'INVALID_PDF');
+  const invalid = () => new EbookError(400, INVALID_PDF_MESSAGE, 'INVALID_PDF');
   if (size < 24) throw invalid();
   const header = await readBoundedRange(url, 0, Math.min(1023, size - 1), size);
   if (!/%PDF-(?:1\.[0-7]|2\.0)(?:\r|\n|\s)/.test(header.toString('latin1'))) throw invalid();
@@ -200,5 +201,5 @@ async function handleBlobCallback(request, onCompleted) {
   });
 }
 
-module.exports = { createClientUploadToken, verifyUpload, deleteBlob, signReadUrl, handleBlobCallback,
+module.exports = { createClientUploadToken, verifyUpload, deleteBlob, signReadUrl, handleBlobCallback, INVALID_PDF_MESSAGE,
   assertBlobPathname, assertBlobUrl, readBoundedRange, validatePdf, validateCover, storageToken };

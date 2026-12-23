@@ -600,6 +600,34 @@ describe('ebook API with MongoDB and mocked Blob storage', () => {
       expect(harness.storage.objects.has(upload.pathname)).toBe(true);
     });
 
+    it('reports a rejected PDF when the callback removes it during browser verification', async () => {
+      const ebook = await draft();
+      const bytes = Buffer.from('%PDF-1.4\n1 0 obj\nstream\ntruncated');
+      const upload = await prepare(ebook._id, { size: bytes.length });
+      const blob = harness.storage.put(upload.pathname, { bytes });
+      const complete = () => admin('post', `/${ebook._id}/uploads/${upload.uploadId}/complete`).send({});
+      harness.storage.fetch.mockImplementationOnce(async () => {
+        await sendCallback(callbackBody(ebook._id, upload, blob));
+        return new Response(null, { status: 404 });
+      });
+      const response = await complete();
+      expect((await harness.EbookUpload.findById(upload.uploadId)).status).toBe('FAILED');
+      expect(harness.storage.objects.has(upload.pathname)).toBe(false);
+      expect(response.status).toBe(400);
+      expect(response.body.code).toBe('INVALID_PDF');
+      expect((await complete()).body.code).toBe('INVALID_PDF');
+    });
+
+    it('keeps a range error retryable when no callback rejected the PDF', async () => {
+      const ebook = await draft();
+      const upload = await prepare(ebook._id);
+      harness.storage.put(upload.pathname);
+      harness.storage.fetch.mockResolvedValueOnce(new Response(null, { status: 503 }));
+      const complete = () => admin('post', `/${ebook._id}/uploads/${upload.uploadId}/complete`).send({});
+      expect((await complete()).status).toBe(503);
+      expect((await complete()).body.status).toBe('READY');
+    });
+
     it('does not trust a callback pathname that differs from the server session', async () => {
       const ebook = await draft();
       const upload = await prepare(ebook._id);

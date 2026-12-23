@@ -332,7 +332,18 @@ async function finishUpload(id, uploadId) {
 }
 
 async function completeUpload(id, uploadId) {
-  return serializeEbook(await finishUpload(id, uploadId), { admin: true });
+  let ebook;
+  try {
+    ebook = await finishUpload(id, uploadId);
+  } catch (error) {
+    // The signed callback can reject and remove the PDF before this request finishes reading it.
+    if (error instanceof EbookError && ['BLOB_RANGE_UNAVAILABLE', 'UPLOAD_NOT_FOUND', 'UPLOAD_CANCELLED'].includes(error.code) &&
+        await EbookUpload.exists({ _id: uploadId, ebook: id, kind: 'pdf', status: 'FAILED', error: blobStorage.INVALID_PDF_MESSAGE })) {
+      throw new EbookError(400, blobStorage.INVALID_PDF_MESSAGE, 'INVALID_PDF');
+    }
+    throw error;
+  }
+  return serializeEbook(ebook, { admin: true });
 }
 
 async function deleteEbook(id) {
